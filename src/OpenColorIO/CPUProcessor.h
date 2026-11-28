@@ -43,6 +43,10 @@ public:
     bool hasDynamicProperty(DynamicPropertyType type) const noexcept;
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const;
 
+    // Create an independent instance which reuses the CPU renderers (i.e. the prepared color
+    // processing) but with independent dynamic properties.
+    CPUProcessorRcPtr createEditableCopy() const;
+
     void apply(const ImageDesc & imgDesc) const;
     void apply(const ImageDesc & srcImgDesc, ImageDesc & dstImgDesc) const;
 
@@ -58,6 +62,7 @@ public:
     void finalize(const OpRcPtrVec & rawOps, BitDepth in, BitDepth out, OptimizationFlags oFlags);
 
 private:
+    void copyCommonData(const Impl & rhs);
     ConstOpCPURcPtr    m_inBitDepthOp; // Converts from in to F32. It could be done by the first op.
     ConstOpCPURcPtrVec m_cpuOps;       // It could be empty if the OpVec only contains a 1D LUT op
                                        // (e.g. the 1D LUT CPUOp instance would be in the m_inBitDepthOp).
@@ -69,7 +74,7 @@ private:
     bool               m_isIdentity = false;
     bool               m_hasChannelCrosstalk = true;
     std::string        m_cacheID;
-    Mutex              m_mutex;
+    mutable Mutex      m_mutex;
 };
 
 } // namespace OCIO_NAMESPACE

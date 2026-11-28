@@ -376,6 +376,56 @@ void CPUProcessor::Impl::finalize(const OpRcPtrVec & rawOps,
     m_cacheID = ss.str();
 }
 
+void CPUProcessor::Impl::copyCommonData(const Impl & rhs)
+{
+    // Copy all the data that is not expected to change after the finalize call, i.e. the
+    // CPU renderers are shared because the color processing parameters cannot be modified
+    // anymore. Only the dynamic properties are copied so that they can be modified
+    // independently between the CPU processor instances.
+    //
+    // Note: The mutex of the source instance must be held by the caller.
+
+    m_inBitDepth          = rhs.m_inBitDepth;
+    m_outBitDepth         = rhs.m_outBitDepth;
+    m_isNoOp              = rhs.m_isNoOp;
+    m_isIdentity          = rhs.m_isIdentity;
+    m_hasChannelCrosstalk = rhs.m_hasChannelCrosstalk;
+    m_cacheID             = rhs.m_cacheID;
+
+    // The 1D LUT renderer could be stored as the input and/or output bit-depth op so they
+    // also need to be duplicated if they support dynamic properties.
+    auto CreateCopy = [](const ConstOpCPURcPtr & op) -> ConstOpCPURcPtr
+    {
+        if (op && op->isDynamic())
+        {
+            return op->createEditableCopy();
+        }
+        return op;
+    };
+
+    m_inBitDepthOp  = CreateCopy(rhs.m_inBitDepthOp);
+    m_outBitDepthOp = CreateCopy(rhs.m_outBitDepthOp);
+
+    m_cpuOps.clear();
+    m_cpuOps.reserve(rhs.m_cpuOps.size());
+    for (const auto & op : rhs.m_cpuOps)
+    {
+        m_cpuOps.push_back(CreateCopy(op));
+    }
+}
+
+CPUProcessorRcPtr CPUProcessor::Impl::createEditableCopy() const
+{
+    CPUProcessorRcPtr copy = CPUProcessorRcPtr(new CPUProcessor(), &CPUProcessor::deleter);
+
+    // Lock the source instance to get a consistent view of its data while copying.
+    AutoMutex lock(m_mutex);
+
+    copy->getImpl()->copyCommonData(*this);
+
+    return copy;
+}
+
 void CPUProcessor::Impl::apply(const ImageDesc & imgDesc) const
 {   
     // Get the ScanlineHelper for this thread (no significant performance impact).
@@ -531,6 +581,11 @@ bool CPUProcessor::hasDynamicProperty(DynamicPropertyType type) const noexcept
 DynamicPropertyRcPtr CPUProcessor::getDynamicProperty(DynamicPropertyType type) const
 {
     return getImpl()->getDynamicProperty(type);
+}
+
+CPUProcessorRcPtr CPUProcessor::createEditableCopy() const
+{
+    return getImpl()->createEditableCopy();
 }
 
 void CPUProcessor::apply(const ImageDesc & imgDesc) const

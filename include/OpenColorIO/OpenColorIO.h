@@ -3064,6 +3064,27 @@ public:
     bool isDynamic() const noexcept;
 
     /**
+     * \brief Create an editable copy of this CPU processor.
+     *
+     * The copy reuses the color processing that was already prepared for this CPUProcessor
+     * so it avoids the cost of recreating (and reoptimizing) the processing. It is intended
+     * for use cases where the same color transformation is needed several times with
+     * different dynamic property values, for example when the same view transform is used
+     * both for an interactive preview and for the final output.
+     *
+     * The returned instance starts with the current values of the dynamic properties of this
+     * CPUProcessor, but the dynamic properties themselves are independent from the original
+     * ones: modifying one of them does not affect the other instance (nor any other copy).
+     * All the other parameters of the color transformation are shared as they cannot change
+     * after the CPUProcessor creation, so the processing order is unchanged. The returned
+     * instance may be used after the original CPUProcessor is released.
+     *
+     * \note If this CPUProcessor does not have any dynamic property, an independent copy is
+     * still returned but it behaves exactly like this instance.
+     */
+    CPUProcessorRcPtr createEditableCopy() const;
+
+    /**
      * \brief Apply to an image with any kind of channel ordering while
      * respecting the input and output bit-depths.
      */

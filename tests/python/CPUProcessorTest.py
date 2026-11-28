@@ -292,6 +292,88 @@ class CPUProcessorTest(unittest.TestCase):
             [2.0, 2.0, 2.0]
         )
 
+    def test_create_editable_copy(self):
+        tr = OCIO.ExposureContrastTransform(
+            style=OCIO.EXPOSURE_CONTRAST_LINEAR,
+            dynamicExposure=True
+        )
+
+        # Use a dedicated config so that the processor cache of the class-level config is
+        # not shared with the other tests (the dynamic properties are shared by the cache).
+        config = OCIO.Config()
+        proc = config.getProcessor(tr)
+        cpu_proc = proc.getDefaultCPUProcessor()
+
+        # The original instance starts with +0 stops exposure.
+        self.assertEqual(
+            cpu_proc.applyRGB([1.0, 1.0, 1.0]),
+            [1.0, 1.0, 1.0]
+        )
+
+        # Create an editable copy: it starts with the current exposure value.
+        cpu_copy = cpu_proc.createEditableCopy()
+        self.assertIsNotNone(cpu_copy)
+        self.assertTrue(cpu_copy.isDynamic())
+        self.assertTrue(
+            cpu_copy.hasDynamicProperty(OCIO.DYNAMIC_PROPERTY_EXPOSURE)
+        )
+        self.assertEqual(
+            cpu_copy.applyRGB([1.0, 1.0, 1.0]),
+            [1.0, 1.0, 1.0]
+        )
+
+        # Change the exposure of the copy only (i.e. +1 stop).
+        dyn_prop = cpu_copy.getDynamicProperty(OCIO.DYNAMIC_PROPERTY_EXPOSURE)
+        dyn_prop.setDouble(1.0)
+        self.assertEqual(
+            cpu_copy.applyRGB([1.0, 1.0, 1.0]),
+            [2.0, 2.0, 2.0]
+        )
+
+        # The original instance is unchanged.
+        self.assertEqual(
+            cpu_proc.applyRGB([1.0, 1.0, 1.0]),
+            [1.0, 1.0, 1.0]
+        )
+
+        # Change the exposure of the original instance (i.e. -1 stop).
+        dyn_prop = cpu_proc.getDynamicProperty(OCIO.DYNAMIC_PROPERTY_EXPOSURE)
+        dyn_prop.setDouble(-1.0)
+        self.assertEqual(
+            cpu_proc.applyRGB([1.0, 1.0, 1.0]),
+            [0.5, 0.5, 0.5]
+        )
+
+        # The copy is still unchanged.
+        self.assertEqual(
+            cpu_copy.applyRGB([1.0, 1.0, 1.0]),
+            [2.0, 2.0, 2.0]
+        )
+
+        # The copy stays valid once the original instance is released.
+        cpu_copy2 = config.getProcessor(tr).getDefaultCPUProcessor() \
+            .createEditableCopy()
+        cpu_copy2.getDynamicProperty(
+            OCIO.DYNAMIC_PROPERTY_EXPOSURE).setDouble(2.0)
+        self.assertEqual(
+            cpu_copy2.applyRGB([1.0, 1.0, 1.0]),
+            [4.0, 4.0, 4.0]
+        )
+
+    def test_create_editable_copy_without_dynamic_property(self):
+        cpu_proc = self.proc_fwd.getDefaultCPUProcessor()
+        self.assertFalse(cpu_proc.isDynamic())
+
+        cpu_copy = cpu_proc.createEditableCopy()
+        self.assertIsNotNone(cpu_copy)
+        self.assertFalse(cpu_copy.isDynamic())
+        self.assertEqual(cpu_copy.getCacheID(), cpu_proc.getCacheID())
+
+        self.assertEqual(
+            cpu_copy.applyRGB([1.0, 1.0, 1.0]),
+            cpu_proc.applyRGB([1.0, 1.0, 1.0])
+        )
+
     def test_apply(self):
         if not np:
             logger.warning("NumPy not found. Skipping test!")

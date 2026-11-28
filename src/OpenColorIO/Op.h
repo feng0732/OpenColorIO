@@ -49,6 +49,14 @@ public:
     [[nodiscard]] virtual bool isDynamic() const { return false; }
     [[nodiscard]] virtual bool hasDynamicProperty([[maybe_unused]] DynamicPropertyType type) const { return false; }
     [[nodiscard]] virtual DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const;
+
+    // Create an independent copy of the renderer. The static (i.e. non-dynamic) processing
+    // data is shared with the original renderer as it never changes, while the dynamic
+    // properties are copied so that their values can be modified independently. It is used
+    // to create several editable instances from an existing CPU processor without having to
+    // redo the color processing preparation. Renderers that do not support dynamic
+    // properties do not need to implement it.
+    [[nodiscard]] virtual ConstOpCPURcPtr createEditableCopy() const;
 };
 
 class OpData;

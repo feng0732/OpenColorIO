@@ -21,7 +21,6 @@ class GradingToneOpCPU : public OpCPU
 {
 public:
     GradingToneOpCPU() = delete;
-    GradingToneOpCPU(const GradingToneOpCPU &) = delete;
 
     explicit GradingToneOpCPU(ConstGradingToneOpDataRcPtr & gt);
 
@@ -30,6 +29,10 @@ public:
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const override;
 
 protected:
+    // Protected copy constructor used to create an editable copy, i.e. the dynamic property
+    // is decoupled from the one of the original renderer while all the other data is shared.
+    explicit GradingToneOpCPU(const GradingToneOpCPU & rhs);
+
     DynamicPropertyGradingToneImplRcPtr m_gt;
     GradingStyle m_style;
 };
@@ -43,6 +46,13 @@ GradingToneOpCPU::GradingToneOpCPU(ConstGradingToneOpDataRcPtr & gt)
     {
         m_gt = m_gt->createEditableCopy();
     }
+}
+
+GradingToneOpCPU::GradingToneOpCPU(const GradingToneOpCPU & rhs)
+    : OpCPU()
+    , m_gt(rhs.m_gt->createEditableCopy())
+    , m_style(rhs.m_style)
+{
 }
 
 bool GradingToneOpCPU::isDynamic() const
@@ -80,8 +90,11 @@ class GradingToneFwdOpCPU : public GradingToneOpCPU
 {
 public:
     explicit GradingToneFwdOpCPU(ConstGradingToneOpDataRcPtr & gt);
+    explicit GradingToneFwdOpCPU(const GradingToneFwdOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
 
@@ -95,16 +108,22 @@ class GradingToneLinearFwdOpCPU : public GradingToneFwdOpCPU
 {
 public:
     explicit GradingToneLinearFwdOpCPU(ConstGradingToneOpDataRcPtr & gt);
+    explicit GradingToneLinearFwdOpCPU(const GradingToneLinearFwdOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingToneRevOpCPU : public GradingToneOpCPU
 {
 public:
     explicit GradingToneRevOpCPU(ConstGradingToneOpDataRcPtr & gt);
+    explicit GradingToneRevOpCPU(const GradingToneRevOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
 
@@ -118,8 +137,11 @@ class GradingToneLinearRevOpCPU : public GradingToneRevOpCPU
 {
 public:
     explicit GradingToneLinearRevOpCPU(ConstGradingToneOpDataRcPtr & gt);
+    explicit GradingToneLinearRevOpCPU(const GradingToneLinearRevOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -129,9 +151,29 @@ GradingToneFwdOpCPU::GradingToneFwdOpCPU(ConstGradingToneOpDataRcPtr & gt)
 {
 }
 
+GradingToneFwdOpCPU::GradingToneFwdOpCPU(const GradingToneFwdOpCPU & rhs)
+    : GradingToneOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingToneFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingToneFwdOpCPU>(*this);
+}
+
 GradingToneLinearFwdOpCPU::GradingToneLinearFwdOpCPU(ConstGradingToneOpDataRcPtr & gt)
     : GradingToneFwdOpCPU(gt)
 {
+}
+
+GradingToneLinearFwdOpCPU::GradingToneLinearFwdOpCPU(const GradingToneLinearFwdOpCPU & rhs)
+    : GradingToneFwdOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingToneLinearFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingToneLinearFwdOpCPU>(*this);
 }
 
 GradingToneRevOpCPU::GradingToneRevOpCPU(ConstGradingToneOpDataRcPtr & gt)
@@ -139,9 +181,29 @@ GradingToneRevOpCPU::GradingToneRevOpCPU(ConstGradingToneOpDataRcPtr & gt)
 {
 }
 
+GradingToneRevOpCPU::GradingToneRevOpCPU(const GradingToneRevOpCPU & rhs)
+    : GradingToneOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingToneRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingToneRevOpCPU>(*this);
+}
+
 GradingToneLinearRevOpCPU::GradingToneLinearRevOpCPU(ConstGradingToneOpDataRcPtr & gt)
     : GradingToneRevOpCPU(gt)
 {
+}
+
+GradingToneLinearRevOpCPU::GradingToneLinearRevOpCPU(const GradingToneLinearRevOpCPU & rhs)
+    : GradingToneRevOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingToneLinearRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingToneLinearRevOpCPU>(*this);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

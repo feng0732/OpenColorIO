@@ -56,7 +56,6 @@ class GradingHueCurveOpCPU : public OpCPU
 {
 public:
     GradingHueCurveOpCPU() = delete;
-    GradingHueCurveOpCPU(const GradingHueCurveOpCPU &) = delete;
 
     explicit GradingHueCurveOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec);
 
@@ -65,6 +64,10 @@ public:
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const override;
 
 protected:
+    // Protected copy constructor used to create an editable copy, i.e. the dynamic property
+    // is decoupled from the one of the original renderer while all the other data is shared.
+    explicit GradingHueCurveOpCPU(const GradingHueCurveOpCPU & rhs);
+
     DynamicPropertyGradingHueCurveImplRcPtr m_ghuecurve;
     bool m_isLog = false;
 
@@ -127,6 +130,18 @@ GradingHueCurveOpCPU::GradingHueCurveOpCPU(ConstGradingHueCurveOpDataRcPtr & gcD
     }
 }
 
+
+GradingHueCurveOpCPU::GradingHueCurveOpCPU(const GradingHueCurveOpCPU & rhs)
+    : OpCPU()
+    , m_ghuecurve(rhs.m_ghuecurve->createEditableCopy())
+    , m_isLog(rhs.m_isLog)
+    , m_rgbToHsyOp(rhs.m_rgbToHsyOp)
+    , m_hsyToRgbOp(rhs.m_hsyToRgbOp)
+    , m_applyLinLog(rhs.m_applyLinLog)
+    , m_applyLogLin(rhs.m_applyLogLin)
+{
+}
+
 bool GradingHueCurveOpCPU::isDynamic() const
 {
     return m_ghuecurve->isDynamic();
@@ -162,16 +177,29 @@ DynamicPropertyRcPtr GradingHueCurveOpCPU::getDynamicProperty(DynamicPropertyTyp
 class GradingHueCurveDrawOpCPU : public GradingHueCurveOpCPU
 {
 public:
-    GradingHueCurveDrawOpCPU(const GradingHueCurveOpCPU &) = delete;
     GradingHueCurveDrawOpCPU() = delete;
 
     explicit GradingHueCurveDrawOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec);
+    explicit GradingHueCurveDrawOpCPU(const GradingHueCurveDrawOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingHueCurveDrawOpCPU::GradingHueCurveDrawOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec)
     : GradingHueCurveOpCPU(ghuec)
 {
+}
+
+GradingHueCurveDrawOpCPU::GradingHueCurveDrawOpCPU(const GradingHueCurveDrawOpCPU & rhs)
+    : GradingHueCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingHueCurveDrawOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingHueCurveDrawOpCPU>(*this);
 }
 
 void GradingHueCurveDrawOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
@@ -200,16 +228,29 @@ void GradingHueCurveDrawOpCPU::apply(const void * inImg, void * outImg, long num
 class GradingHueCurveFwdOpCPU : public GradingHueCurveOpCPU
 {
 public:
-    GradingHueCurveFwdOpCPU(const GradingHueCurveOpCPU &) = delete;
     GradingHueCurveFwdOpCPU() = delete;
 
     explicit GradingHueCurveFwdOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec);
+    explicit GradingHueCurveFwdOpCPU(const GradingHueCurveFwdOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingHueCurveFwdOpCPU::GradingHueCurveFwdOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec)
     : GradingHueCurveOpCPU(ghuec)
 {
+}
+
+GradingHueCurveFwdOpCPU::GradingHueCurveFwdOpCPU(const GradingHueCurveFwdOpCPU & rhs)
+    : GradingHueCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingHueCurveFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingHueCurveFwdOpCPU>(*this);
 }
 
 static constexpr auto PixelSize = 4 * sizeof(float);
@@ -280,16 +321,29 @@ void GradingHueCurveFwdOpCPU::apply(const void * inImg, void * outImg, long numP
 class GradingHueCurveRevOpCPU : public GradingHueCurveOpCPU
 {
 public:
-    GradingHueCurveRevOpCPU(const GradingHueCurveOpCPU &) = delete;
     GradingHueCurveRevOpCPU() = delete;
 
     explicit GradingHueCurveRevOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec);
+    explicit GradingHueCurveRevOpCPU(const GradingHueCurveRevOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingHueCurveRevOpCPU::GradingHueCurveRevOpCPU(ConstGradingHueCurveOpDataRcPtr & ghuec)
     : GradingHueCurveOpCPU(ghuec)
 {
+}
+
+GradingHueCurveRevOpCPU::GradingHueCurveRevOpCPU(const GradingHueCurveRevOpCPU & rhs)
+    : GradingHueCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingHueCurveRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingHueCurveRevOpCPU>(*this);
 }
 
 void GradingHueCurveRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const

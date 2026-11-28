@@ -21,7 +21,6 @@ class GradingRGBCurveOpCPU : public OpCPU
 {
 public:
     GradingRGBCurveOpCPU() = delete;
-    GradingRGBCurveOpCPU(const GradingRGBCurveOpCPU &) = delete;
 
     explicit GradingRGBCurveOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc);
 
@@ -30,6 +29,10 @@ public:
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const override;
 
 protected:
+    // Protected copy constructor used to create an editable copy, i.e. the dynamic property
+    // is decoupled from the one of the original renderer while all the other data is shared.
+    explicit GradingRGBCurveOpCPU(const GradingRGBCurveOpCPU & rhs);
+
     void eval(const GradingBSplineCurveImpl::KnotsCoefs & knotsCoefs,
               float * out, const float * in) const
     {
@@ -63,6 +66,12 @@ GradingRGBCurveOpCPU::GradingRGBCurveOpCPU(ConstGradingRGBCurveOpDataRcPtr & grg
     {
         m_grgbcurve = m_grgbcurve->createEditableCopy();
     }
+}
+
+GradingRGBCurveOpCPU::GradingRGBCurveOpCPU(const GradingRGBCurveOpCPU & rhs)
+    : OpCPU()
+    , m_grgbcurve(rhs.m_grgbcurve->createEditableCopy())
+{
 }
 
 bool GradingRGBCurveOpCPU::isDynamic() const
@@ -100,17 +109,30 @@ DynamicPropertyRcPtr GradingRGBCurveOpCPU::getDynamicProperty(DynamicPropertyTyp
 class GradingRGBCurveFwdOpCPU : public GradingRGBCurveOpCPU
 {
 public:
-    GradingRGBCurveFwdOpCPU(const GradingRGBCurveOpCPU &) = delete;
     GradingRGBCurveFwdOpCPU() = delete;
 
     explicit GradingRGBCurveFwdOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc);
+    explicit GradingRGBCurveFwdOpCPU(const GradingRGBCurveFwdOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingRGBCurveFwdOpCPU::GradingRGBCurveFwdOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc)
     : GradingRGBCurveOpCPU(grgbc)
 {
 
+}
+
+GradingRGBCurveFwdOpCPU::GradingRGBCurveFwdOpCPU(const GradingRGBCurveFwdOpCPU & rhs)
+    : GradingRGBCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingRGBCurveFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingRGBCurveFwdOpCPU>(*this);
 }
 
 static constexpr auto PixelSize = 4 * sizeof(float);
@@ -144,16 +166,30 @@ class GradingRGBCurveLinearFwdOpCPU : public GradingRGBCurveOpCPU
 {
 public:
     GradingRGBCurveLinearFwdOpCPU() = delete;
-    GradingRGBCurveLinearFwdOpCPU(const GradingRGBCurveOpCPU &) = delete;
 
     explicit GradingRGBCurveLinearFwdOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc);
+    explicit GradingRGBCurveLinearFwdOpCPU(const GradingRGBCurveLinearFwdOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingRGBCurveLinearFwdOpCPU::GradingRGBCurveLinearFwdOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc)
     : GradingRGBCurveOpCPU(grgbc)
 {
 
+}
+
+GradingRGBCurveLinearFwdOpCPU::GradingRGBCurveLinearFwdOpCPU(
+    const GradingRGBCurveLinearFwdOpCPU & rhs)
+    : GradingRGBCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingRGBCurveLinearFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingRGBCurveLinearFwdOpCPU>(*this);
 }
 
 namespace LogLinConstants
@@ -273,16 +309,29 @@ void GradingRGBCurveLinearFwdOpCPU::apply(const void * inImg, void * outImg, lon
 class GradingRGBCurveRevOpCPU : public GradingRGBCurveOpCPU
 {
 public:
-    GradingRGBCurveRevOpCPU(const GradingRGBCurveOpCPU &) = delete;
     GradingRGBCurveRevOpCPU() = delete;
 
     explicit GradingRGBCurveRevOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc);
+    explicit GradingRGBCurveRevOpCPU(const GradingRGBCurveRevOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingRGBCurveRevOpCPU::GradingRGBCurveRevOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc)
     : GradingRGBCurveOpCPU(grgbc)
 {
+}
+
+GradingRGBCurveRevOpCPU::GradingRGBCurveRevOpCPU(const GradingRGBCurveRevOpCPU & rhs)
+    : GradingRGBCurveOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingRGBCurveRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingRGBCurveRevOpCPU>(*this);
 }
 
 void GradingRGBCurveRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
@@ -313,16 +362,30 @@ void GradingRGBCurveRevOpCPU::apply(const void * inImg, void * outImg, long numP
 class GradingRGBCurveLinearRevOpCPU : public GradingRGBCurveRevOpCPU
 {
 public:
-    GradingRGBCurveLinearRevOpCPU(const GradingRGBCurveOpCPU &) = delete;
     GradingRGBCurveLinearRevOpCPU() = delete;
 
     explicit GradingRGBCurveLinearRevOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc);
+    explicit GradingRGBCurveLinearRevOpCPU(const GradingRGBCurveLinearRevOpCPU & rhs);
+
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 GradingRGBCurveLinearRevOpCPU::GradingRGBCurveLinearRevOpCPU(ConstGradingRGBCurveOpDataRcPtr & grgbc)
     : GradingRGBCurveRevOpCPU(grgbc)
 {
+}
+
+GradingRGBCurveLinearRevOpCPU::GradingRGBCurveLinearRevOpCPU(
+    const GradingRGBCurveLinearRevOpCPU & rhs)
+    : GradingRGBCurveRevOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingRGBCurveLinearRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingRGBCurveLinearRevOpCPU>(*this);
 }
 
 void GradingRGBCurveLinearRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const

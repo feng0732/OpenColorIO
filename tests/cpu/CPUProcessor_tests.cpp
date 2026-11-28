@@ -50,6 +50,488 @@ OCIO_ADD_TEST(CPUProcessor, flag_composition)
                      OCIO::OPTIMIZATION_COMP_LUT1D);
 }
 
+OCIO_ADD_TEST(CPUProcessor, editable_copy)
+{
+    // Validate that editable copies reuse the color processing but have independent dynamic
+    // property values.
+
+    OCIO::ExposureContrastTransformRcPtr ec = OCIO::ExposureContrastTransform::Create();
+    ec->setStyle(OCIO::EXPOSURE_CONTRAST_LINEAR);
+    ec->setPivot(0.5);
+    ec->setExposure(0.0);
+    ec->makeExposureDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstProcessorRcPtr processor;
+    OCIO_CHECK_NO_THROW(processor = config->getProcessor(ec));
+
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = processor->getDefaultCPUProcessor());
+    OCIO_CHECK_ASSERT(cpuProc->isDynamic());
+    OCIO_CHECK_ASSERT(cpuProc->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+
+    // Set a value on the original instance (i.e. +1 stop).
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuProc->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+    auto dpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dp);
+    OCIO_REQUIRE_ASSERT(dpDouble);
+    dpDouble->setValue(1.0);
+
+    float pixel[3]{ 1.0f, 1.0f, 1.0f };
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 2.0f, 1e-6f);
+    OCIO_CHECK_CLOSE(pixel[1], 2.0f, 1e-6f);
+    OCIO_CHECK_CLOSE(pixel[2], 2.0f, 1e-6f);
+
+    // Create an editable copy. It starts with the current exposure value.
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy);
+    OCIO_CHECK_ASSERT(cpuCopy->isDynamic());
+    OCIO_CHECK_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuCopy->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 2.0f, 1e-6f);
+
+    // Change the exposure of the copy only (i.e. +2 stops) and validate that the original
+    // instance is not affected.
+    OCIO::DynamicPropertyRcPtr dpCopy;
+    OCIO_CHECK_NO_THROW(dpCopy = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+    auto dpCopyDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dpCopy);
+    OCIO_REQUIRE_ASSERT(dpCopyDouble);
+    dpCopyDouble->setValue(2.0);
+
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuCopy->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 4.0f, 1e-6f);
+
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 2.0f, 1e-6f);
+
+    // Change the exposure of the original instance and validate that the copy is not affected.
+    dpDouble->setValue(-1.0);
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 0.5f, 1e-6f);
+
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuCopy->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 4.0f, 1e-6f);
+
+    // The copy stays valid once the Processor and the original CPUProcessor are released.
+    OCIO::CPUProcessorRcPtr cpuCopy2;
+    {
+        OCIO::ConstProcessorRcPtr processorTmp;
+        OCIO_CHECK_NO_THROW(processorTmp = config->getProcessor(ec));
+        OCIO::ConstCPUProcessorRcPtr cpuTmp;
+        OCIO_CHECK_NO_THROW(cpuTmp = processorTmp->getDefaultCPUProcessor());
+        OCIO_CHECK_NO_THROW(cpuCopy2 = cpuTmp->createEditableCopy());
+        OCIO_REQUIRE_ASSERT(cpuCopy2);
+
+        OCIO::DynamicPropertyRcPtr dpTmp;
+        OCIO_CHECK_NO_THROW(dpTmp = cpuCopy2->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+        auto dpTmpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dpTmp);
+        OCIO_REQUIRE_ASSERT(dpTmpDouble);
+        dpTmpDouble->setValue(3.0);
+
+        // Release the Processor and the original CPUProcessor.
+        processorTmp = nullptr;
+        cpuTmp = nullptr;
+    }
+
+    pixel[0] = pixel[1] = pixel[2] = 1.0f;
+    cpuCopy2->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 8.0f, 1e-6f);
+
+    // The copies share the same static processing data.
+    OCIO_CHECK_EQUAL(std::string(cpuProc->getCacheID()), std::string(cpuCopy->getCacheID()));
+    OCIO_CHECK_EQUAL(cpuProc->getInputBitDepth(), cpuCopy->getInputBitDepth());
+    OCIO_CHECK_EQUAL(cpuProc->getOutputBitDepth(), cpuCopy->getOutputBitDepth());
+    OCIO_CHECK_EQUAL(cpuProc->isNoOp(), cpuCopy->isNoOp());
+    OCIO_CHECK_EQUAL(cpuProc->hasChannelCrosstalk(), cpuCopy->hasChannelCrosstalk());
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_without_dynamic_property)
+{
+    // An editable copy is also available for a CPU processor without dynamic properties. It
+    // must behave exactly like the original instance.
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(
+        cpuProc = config->getProcessor(OCIO::MatrixTransform::Create())
+                        ->getDefaultCPUProcessor());
+
+    OCIO_CHECK_ASSERT(!cpuProc->isDynamic());
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy);
+    OCIO_CHECK_ASSERT(!cpuCopy->isDynamic());
+    OCIO_CHECK_EQUAL(std::string(cpuProc->getCacheID()), std::string(cpuCopy->getCacheID()));
+
+    float pixel[3]{ 0.3f, 0.4f, 0.5f };
+    cpuCopy->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 0.3f, 1e-6f);
+    OCIO_CHECK_CLOSE(pixel[1], 0.4f, 1e-6f);
+    OCIO_CHECK_CLOSE(pixel[2], 0.5f, 1e-6f);
+
+    OCIO_CHECK_THROW_WHAT(cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE),
+                          OCIO::Exception,
+                          "Cannot find dynamic property; not used by CPU processor.");
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_processing_order)
+{
+    // Validate that an editable copy preserves the processing order and all the other color
+    // operations of the color transformation.
+
+    OCIO::ExposureContrastTransformRcPtr ec = OCIO::ExposureContrastTransform::Create();
+    ec->setStyle(OCIO::EXPOSURE_CONTRAST_LINEAR);
+    ec->setPivot(0.5);
+    ec->makeExposureDynamic();
+
+    // Do not force the exposure value so that the original instance uses its default.
+    ec->setExposure(0.0);
+
+    auto scale = OCIO::MatrixTransform::Create();
+    const double scaleVals[16]{ 0.5, 0.0, 0.0, 0.0,
+                                0.0, 0.5, 0.0, 0.0,
+                                0.0, 0.0, 0.5, 0.0,
+                                0.0, 0.0, 0.0, 1.0 };
+    scale->setMatrix(scaleVals);
+
+    // Add a trailing scale so that the dynamic op is in the middle of the processing chain
+    // (i.e. it lives in the CPU ops list rather than in the input/output bit-depth op).
+    auto scale2 = OCIO::MatrixTransform::Create();
+    const double scaleVals2[16]{ 2.0, 0.0, 0.0, 0.0,
+                                 0.0, 2.0, 0.0, 0.0,
+                                 0.0, 0.0, 2.0, 0.0,
+                                 0.0, 0.0, 0.0, 1.0 };
+    scale2->setMatrix(scaleVals2);
+
+    OCIO::GroupTransformRcPtr group = OCIO::GroupTransform::Create();
+    group->appendTransform(scale);
+    group->appendTransform(ec);
+    group->appendTransform(scale2);
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(group)->getDefaultCPUProcessor());
+
+    // out = ( ( in * 0.5 ) * 2^0 ) * 2.
+    float pixel[3]{ 2.0f, 2.0f, 2.0f };
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 2.0f, 1e-6f);
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+
+    // out = ( ( in * 0.5 ) * 2^2 ) * 2.
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+    auto dpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dp);
+    OCIO_REQUIRE_ASSERT(dpDouble);
+    dpDouble->setValue(2.0);
+
+    pixel[0] = pixel[1] = pixel[2] = 2.0f;
+    cpuCopy->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 8.0f, 1e-6f);
+
+    // The original instance is unchanged (i.e. it still applies the same order and value).
+    pixel[0] = pixel[1] = pixel[2] = 2.0f;
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], 2.0f, 1e-6f);
+
+    // Validate via the image processing entry point as well.
+    std::vector<float> img(3 * 3 * 4);
+    for (size_t i = 0; i < img.size(); ++i)
+    {
+        img[i] = (i % 4 == 3) ? 1.0f : 2.0f;
+    }
+    OCIO::PackedImageDesc imgDesc(img.data(), 3, 3, 4);
+    OCIO_CHECK_NO_THROW(cpuCopy->apply(imgDesc));
+    OCIO_CHECK_CLOSE(img[0], 8.0f, 1e-6f);
+    OCIO_CHECK_CLOSE(img[1], 8.0f, 1e-6f);
+    OCIO_CHECK_CLOSE(img[2], 8.0f, 1e-6f);
+    OCIO_CHECK_CLOSE(img[3], 1.0f, 1e-6f);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_last_op)
+{
+    // The CPU engine may store the last op as the output bit-depth renderer. Validate that an
+    // editable copy also decouples the dynamic properties in that configuration.
+
+    auto scale = OCIO::MatrixTransform::Create();
+    const double scaleVals[16]{ 0.5, 0.0, 0.0, 0.0,
+                                0.0, 0.5, 0.0, 0.0,
+                                0.0, 0.0, 0.5, 0.0,
+                                0.0, 0.0, 0.0, 1.0 };
+    scale->setMatrix(scaleVals);
+
+    OCIO::ExposureContrastTransformRcPtr ec = OCIO::ExposureContrastTransform::Create();
+    ec->setStyle(OCIO::EXPOSURE_CONTRAST_LINEAR);
+    ec->setPivot(0.5);
+    ec->makeExposureDynamic();
+
+    OCIO::GroupTransformRcPtr group = OCIO::GroupTransform::Create();
+    group->appendTransform(scale);
+    group->appendTransform(ec);
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(group)->getDefaultCPUProcessor());
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+    auto dpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dp);
+    OCIO_REQUIRE_ASSERT(dpDouble);
+    dpDouble->setValue(1.0);
+
+    // out = ( in * 0.5 ) * 2^1.
+    float pixelCopy[3]{ 1.0f, 1.0f, 1.0f };
+    cpuCopy->applyRGB(pixelCopy);
+    OCIO_CHECK_CLOSE(pixelCopy[0], 1.0f, 1e-6f);
+
+    // The original instance still uses the default exposure.
+    float pixelOrig[3]{ 1.0f, 1.0f, 1.0f };
+    cpuProc->applyRGB(pixelOrig);
+    OCIO_CHECK_CLOSE(pixelOrig[0], 0.5f, 1e-6f);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_grading_rgbcurve)
+{
+    // Validate the editable copy with a grading RGB curve dynamic property.
+
+    OCIO::GradingRGBCurveTransformRcPtr curve
+        = OCIO::GradingRGBCurveTransform::Create(OCIO::GRADING_LOG);
+    curve->makeDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(curve)->getDefaultCPUProcessor());
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_RGBCURVE));
+
+    // Change the copy only.
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(
+        dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_RGBCURVE));
+    auto dpCurve = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyGradingRGBCurve>(dp);
+    OCIO_REQUIRE_ASSERT(dpCurve);
+    OCIO::GradingRGBCurveRcPtr rgbCurve = dpCurve->getValue()->createEditableCopy();
+    OCIO::GradingBSplineCurveRcPtr redCurve = rgbCurve->getCurve(OCIO::RGB_RED);
+    redCurve->getControlPoint(1).m_y += 0.1f;
+    OCIO_CHECK_NO_THROW(dpCurve->setValue(rgbCurve));
+
+    const float refPixel[3]{ 0.18f, 0.18f, 0.18f };
+
+    float pixelCopy[3]{ refPixel[0], refPixel[1], refPixel[2] };
+    cpuCopy->applyRGB(pixelCopy);
+
+    float pixelOrig[3]{ refPixel[0], refPixel[1], refPixel[2] };
+    cpuProc->applyRGB(pixelOrig);
+
+    // Only the red channel of the copy is modified.
+    OCIO_CHECK_ASSERT(pixelCopy[0] > pixelOrig[0]);
+    OCIO_CHECK_CLOSE(pixelCopy[1], pixelOrig[1], 1e-7f);
+    OCIO_CHECK_CLOSE(pixelCopy[2], pixelOrig[2], 1e-7f);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_grading_tone)
+{
+    // Validate the editable copy with a grading tone dynamic property.
+
+    OCIO::GradingToneTransformRcPtr tone
+        = OCIO::GradingToneTransform::Create(OCIO::GRADING_LOG);
+    tone->makeDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(tone)->getDefaultCPUProcessor());
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_TONE));
+
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_TONE));
+    auto dpTone = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyGradingTone>(dp);
+    OCIO_REQUIRE_ASSERT(dpTone);
+    OCIO::GradingTone toneValue = dpTone->getValue();
+    toneValue.m_scontrast = 1.5;
+    OCIO_CHECK_NO_THROW(dpTone->setValue(toneValue));
+
+    const float refPixel[3]{ 0.9f, 0.9f, 0.9f };
+
+    float pixelCopy[3]{ refPixel[0], refPixel[1], refPixel[2] };
+    cpuCopy->applyRGB(pixelCopy);
+
+    float pixelOrig[3]{ refPixel[0], refPixel[1], refPixel[2] };
+    cpuProc->applyRGB(pixelOrig);
+
+    OCIO_CHECK_ASSERT(std::abs(pixelCopy[0] - pixelOrig[0]) > 1e-6f);
+
+    // The original instance still uses the default value.
+    OCIO::DynamicPropertyRcPtr dpOrig;
+    OCIO_CHECK_NO_THROW(
+        dpOrig = cpuProc->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_TONE));
+    auto dpOrigTone = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyGradingTone>(dpOrig);
+    OCIO_REQUIRE_ASSERT(dpOrigTone);
+    OCIO_CHECK_CLOSE(dpOrigTone->getValue().m_scontrast, 1.0, 1e-7);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_contrast)
+{
+    // The editable copy also applies to the contrast and gamma dynamic properties.
+
+    OCIO::ExposureContrastTransformRcPtr ec = OCIO::ExposureContrastTransform::Create();
+    ec->setStyle(OCIO::EXPOSURE_CONTRAST_LINEAR);
+    ec->setPivot(0.5);
+    ec->makeContrastDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(ec)->getDefaultCPUProcessor());
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_CONTRAST));
+
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_CONTRAST));
+    auto dpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dp);
+    OCIO_REQUIRE_ASSERT(dpDouble);
+    dpDouble->setValue(2.0);
+
+    float pixelCopy[3]{ 0.75f, 0.75f, 0.75f };
+    cpuCopy->applyRGB(pixelCopy);
+
+    float pixelOrig[3]{ 0.75f, 0.75f, 0.75f };
+    cpuProc->applyRGB(pixelOrig);
+
+    // out = pivot * ( in / pivot )^contrast => 0.5 * ( 0.75 / 0.5 )^2 = 1.125.
+    OCIO_CHECK_CLOSE(pixelCopy[0], 1.125f, 1e-4f);
+    OCIO_CHECK_CLOSE(pixelOrig[0], 0.75f, 1e-6f);
+
+    // The original instance is unchanged.
+    OCIO::DynamicPropertyRcPtr dpOrig;
+    OCIO_CHECK_NO_THROW(dpOrig = cpuProc->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_CONTRAST));
+    auto dpOrigDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dpOrig);
+    OCIO_REQUIRE_ASSERT(dpOrigDouble);
+    OCIO_CHECK_CLOSE(dpOrigDouble->getValue(), 1.0, 1e-7);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_bit_depths)
+{
+    // Validate that the editable copy keeps the input and output bit-depths of the original
+    // instance (i.e. the processing entry points are unchanged).
+
+    OCIO::ExposureContrastTransformRcPtr ec = OCIO::ExposureContrastTransform::Create();
+    ec->setStyle(OCIO::EXPOSURE_CONTRAST_LINEAR);
+    ec->setPivot(0.5);
+    ec->makeExposureDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(
+        cpuProc = config->getProcessor(ec)->getOptimizedCPUProcessor(
+            OCIO::BIT_DEPTH_UINT8, OCIO::BIT_DEPTH_UINT8, OCIO::OPTIMIZATION_DEFAULT));
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy);
+
+    OCIO_CHECK_EQUAL(cpuCopy->getInputBitDepth(), OCIO::BIT_DEPTH_UINT8);
+    OCIO_CHECK_EQUAL(cpuCopy->getOutputBitDepth(), OCIO::BIT_DEPTH_UINT8);
+
+    // Change the exposure of the copy only (i.e. +1 stop).
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(dp = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE));
+    auto dpDouble = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyDouble>(dp);
+    OCIO_REQUIRE_ASSERT(dpDouble);
+    dpDouble->setValue(1.0);
+
+    // Apply on a packed RGBA UINT8 image.
+    std::vector<uint8_t> img(16, 64);
+    OCIO::PackedImageDesc imgDesc(img.data(), 4, 1, 4, OCIO::BIT_DEPTH_UINT8,
+                                  sizeof(uint8_t), 4 * sizeof(uint8_t), 16 * sizeof(uint8_t));
+    OCIO_CHECK_NO_THROW(cpuCopy->apply(imgDesc));
+    // 64 / 255 * 2 * 255 = 128 (within rounding).
+    OCIO_CHECK_CLOSE(static_cast<int>(img[0]), 128, 1);
+
+    img.assign(16, 64);
+    OCIO::PackedImageDesc imgDescOrig(img.data(), 4, 1, 4, OCIO::BIT_DEPTH_UINT8,
+                                      sizeof(uint8_t), 4 * sizeof(uint8_t), 16 * sizeof(uint8_t));
+    OCIO_CHECK_NO_THROW(cpuProc->apply(imgDescOrig));
+    OCIO_CHECK_CLOSE(static_cast<int>(img[0]), 64, 1);
+}
+
+OCIO_ADD_TEST(CPUProcessor, editable_copy_grading_primary)
+{
+    // Validate that the copies are independent for another dynamic property type (i.e. the
+    // editable copy mechanism is not limited to the exposure).
+
+    OCIO::GradingPrimaryTransformRcPtr primary
+        = OCIO::GradingPrimaryTransform::Create(OCIO::GRADING_LOG);
+    primary->makeDynamic();
+
+    OCIO::ConfigRcPtr config = OCIO::Config::Create();
+    OCIO::ConstCPUProcessorRcPtr cpuProc;
+    OCIO_CHECK_NO_THROW(cpuProc = config->getProcessor(primary)->getDefaultCPUProcessor());
+    OCIO_REQUIRE_ASSERT(cpuProc->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_PRIMARY));
+
+    OCIO::DynamicPropertyRcPtr dp;
+    OCIO_CHECK_NO_THROW(
+        dp = cpuProc->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_PRIMARY));
+    auto dpPrimary = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyGradingPrimary>(dp);
+    OCIO_REQUIRE_ASSERT(dpPrimary);
+    OCIO::GradingPrimary value = dpPrimary->getValue();
+    value.m_brightness = OCIO::GradingRGBM(0.1, 0.1, 0.1, 0.0);
+    dpPrimary->setValue(value);
+
+    float pixel[3]{ 0.18f, 0.18f, 0.18f };
+    cpuProc->applyRGB(pixel);
+    const float brightnessExpected = pixel[0];
+
+    OCIO::CPUProcessorRcPtr cpuCopy;
+    OCIO_CHECK_NO_THROW(cpuCopy = cpuProc->createEditableCopy());
+    OCIO_REQUIRE_ASSERT(cpuCopy);
+    OCIO_REQUIRE_ASSERT(cpuCopy->hasDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_PRIMARY));
+
+    // The copy starts with the same value.
+    float pixelCopy[3]{ 0.18f, 0.18f, 0.18f };
+    cpuCopy->applyRGB(pixelCopy);
+    OCIO_CHECK_CLOSE(pixelCopy[0], brightnessExpected, 1e-6f);
+
+    // Change the copy value only.
+    OCIO::DynamicPropertyRcPtr dpCopy;
+    OCIO_CHECK_NO_THROW(
+        dpCopy = cpuCopy->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_GRADING_PRIMARY));
+    auto dpCopyPrimary
+        = OCIO_DYNAMIC_POINTER_CAST<OCIO::DynamicPropertyGradingPrimary>(dpCopy);
+    OCIO_REQUIRE_ASSERT(dpCopyPrimary);
+    OCIO::GradingPrimary valueCopy = dpCopyPrimary->getValue();
+    valueCopy.m_brightness = OCIO::GradingRGBM(0.2, 0.2, 0.2, 0.0);
+    dpCopyPrimary->setValue(valueCopy);
+
+    pixelCopy[0] = pixelCopy[1] = pixelCopy[2] = 0.18f;
+    cpuCopy->applyRGB(pixelCopy);
+    OCIO_CHECK_ASSERT(pixelCopy[0] > brightnessExpected);
+
+    pixel[0] = pixel[1] = pixel[2] = 0.18f;
+    cpuProc->applyRGB(pixel);
+    OCIO_CHECK_CLOSE(pixel[0], brightnessExpected, 1e-6f);
+}
+
 
 // TODO: CPUProcessor being part of the OCIO public API limits the ability
 //       to inspect the CPUProcessor instance content i.e. the list of CPUOps.

@@ -32,6 +32,11 @@ DynamicPropertyRcPtr OpCPU::getDynamicProperty(DynamicPropertyType /* type */) c
     throw Exception("Op does not implement dynamic property.");
 }
 
+ConstOpCPURcPtr OpCPU::createEditableCopy() const
+{
+    throw Exception("Op does not implement the creation of an editable copy.");
+}
+
 OpDataRcPtr OpData::getIdentityReplacement() const
 {
     return std::make_shared<MatrixOpData>();

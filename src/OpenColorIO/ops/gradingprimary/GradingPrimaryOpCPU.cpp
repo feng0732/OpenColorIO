@@ -21,7 +21,6 @@ class GradingPrimaryOpCPU : public OpCPU
 {
 public:
     GradingPrimaryOpCPU() = delete;
-    GradingPrimaryOpCPU(const GradingPrimaryOpCPU &) = delete;
 
     explicit GradingPrimaryOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
 
@@ -30,6 +29,10 @@ public:
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const override;
 
 protected:
+    // Protected copy constructor used to create an editable copy, i.e. the dynamic property
+    // is decoupled from the one of the original renderer while all the other data is shared.
+    explicit GradingPrimaryOpCPU(const GradingPrimaryOpCPU & rhs);
+
     DynamicPropertyGradingPrimaryImplRcPtr m_gp;
 };
 
@@ -41,6 +44,12 @@ GradingPrimaryOpCPU::GradingPrimaryOpCPU(ConstGradingPrimaryOpDataRcPtr & gp)
     {
         m_gp = m_gp->createEditableCopy();
     }
+}
+
+GradingPrimaryOpCPU::GradingPrimaryOpCPU(const GradingPrimaryOpCPU & rhs)
+    : OpCPU()
+    , m_gp(rhs.m_gp->createEditableCopy())
+{
 }
 
 bool GradingPrimaryOpCPU::isDynamic() const
@@ -79,48 +88,66 @@ class GradingPrimaryLogFwdOpCPU : public GradingPrimaryOpCPU
 {
 public:
     explicit GradingPrimaryLogFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryLogFwdOpCPU(const GradingPrimaryLogFwdOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingPrimaryLogRevOpCPU : public GradingPrimaryLogFwdOpCPU
 {
 public:
     explicit GradingPrimaryLogRevOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryLogRevOpCPU(const GradingPrimaryLogRevOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingPrimaryLinFwdOpCPU : public GradingPrimaryOpCPU
 {
 public:
     explicit GradingPrimaryLinFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryLinFwdOpCPU(const GradingPrimaryLinFwdOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingPrimaryLinRevOpCPU : public GradingPrimaryLinFwdOpCPU
 {
 public:
     explicit GradingPrimaryLinRevOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryLinRevOpCPU(const GradingPrimaryLinRevOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingPrimaryVidFwdOpCPU : public GradingPrimaryOpCPU
 {
 public:
     explicit GradingPrimaryVidFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryVidFwdOpCPU(const GradingPrimaryVidFwdOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 class GradingPrimaryVidRevOpCPU : public GradingPrimaryVidFwdOpCPU
 {
 public:
     explicit GradingPrimaryVidRevOpCPU(ConstGradingPrimaryOpDataRcPtr & gp);
+    explicit GradingPrimaryVidRevOpCPU(const GradingPrimaryVidRevOpCPU & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -254,6 +281,16 @@ static constexpr auto PixelSize = 4 * sizeof(float);
 GradingPrimaryLogFwdOpCPU::GradingPrimaryLogFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp)
     : GradingPrimaryOpCPU(gp)
 {
+}
+
+GradingPrimaryLogFwdOpCPU::GradingPrimaryLogFwdOpCPU(const GradingPrimaryLogFwdOpCPU & rhs)
+    : GradingPrimaryOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryLogFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryLogFwdOpCPU>(*this);
 }
 
 void GradingPrimaryLogFwdOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
@@ -435,6 +472,16 @@ GradingPrimaryLogRevOpCPU::GradingPrimaryLogRevOpCPU(ConstGradingPrimaryOpDataRc
 {
 }
 
+GradingPrimaryLogRevOpCPU::GradingPrimaryLogRevOpCPU(const GradingPrimaryLogRevOpCPU & rhs)
+    : GradingPrimaryLogFwdOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryLogRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryLogRevOpCPU>(*this);
+}
+
 void GradingPrimaryLogRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
 {
     if (m_gp->getLocalBypass())
@@ -607,6 +654,16 @@ void GradingPrimaryLogRevOpCPU::apply(const void * inImg, void * outImg, long nu
 GradingPrimaryLinFwdOpCPU::GradingPrimaryLinFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp)
     : GradingPrimaryOpCPU(gp)
 {
+}
+
+GradingPrimaryLinFwdOpCPU::GradingPrimaryLinFwdOpCPU(const GradingPrimaryLinFwdOpCPU & rhs)
+    : GradingPrimaryOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryLinFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryLinFwdOpCPU>(*this);
 }
 
 void GradingPrimaryLinFwdOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
@@ -783,6 +840,16 @@ GradingPrimaryLinRevOpCPU::GradingPrimaryLinRevOpCPU(ConstGradingPrimaryOpDataRc
 {
 }
 
+GradingPrimaryLinRevOpCPU::GradingPrimaryLinRevOpCPU(const GradingPrimaryLinRevOpCPU & rhs)
+    : GradingPrimaryLinFwdOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryLinRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryLinRevOpCPU>(*this);
+}
+
 void GradingPrimaryLinRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
 {
     if (m_gp->getLocalBypass())
@@ -949,6 +1016,16 @@ void GradingPrimaryLinRevOpCPU::apply(const void * inImg, void * outImg, long nu
 GradingPrimaryVidFwdOpCPU::GradingPrimaryVidFwdOpCPU(ConstGradingPrimaryOpDataRcPtr & gp)
     : GradingPrimaryOpCPU(gp)
 {
+}
+
+GradingPrimaryVidFwdOpCPU::GradingPrimaryVidFwdOpCPU(const GradingPrimaryVidFwdOpCPU & rhs)
+    : GradingPrimaryOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryVidFwdOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryVidFwdOpCPU>(*this);
 }
 
 void GradingPrimaryVidFwdOpCPU::apply(const void * inImg, void * outImg, long numPixels) const
@@ -1129,6 +1206,16 @@ void GradingPrimaryVidFwdOpCPU::apply(const void * inImg, void * outImg, long nu
 GradingPrimaryVidRevOpCPU::GradingPrimaryVidRevOpCPU(ConstGradingPrimaryOpDataRcPtr & gp)
     : GradingPrimaryVidFwdOpCPU(gp)
 {
+}
+
+GradingPrimaryVidRevOpCPU::GradingPrimaryVidRevOpCPU(const GradingPrimaryVidRevOpCPU & rhs)
+    : GradingPrimaryVidFwdOpCPU(rhs)
+{
+}
+
+ConstOpCPURcPtr GradingPrimaryVidRevOpCPU::createEditableCopy() const
+{
+    return std::make_shared<GradingPrimaryVidRevOpCPU>(*this);
 }
 
 void GradingPrimaryVidRevOpCPU::apply(const void * inImg, void * outImg, long numPixels) const

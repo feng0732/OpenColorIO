@@ -21,7 +21,6 @@ class ECRendererBase : public OpCPU
 {
 public:
     ECRendererBase() = delete;
-    ECRendererBase(const ECRendererBase &) = delete;   
     explicit ECRendererBase(ConstExposureContrastOpDataRcPtr & ec);
     virtual ~ECRendererBase();
 
@@ -30,6 +29,10 @@ public:
     DynamicPropertyRcPtr getDynamicProperty(DynamicPropertyType type) const override;
 
 protected:
+    // Protected copy constructor used to create an editable copy, i.e. the dynamic properties
+    // are decoupled from the ones of the original renderer while all the other data is shared.
+    explicit ECRendererBase(const ECRendererBase & rhs);
+
     virtual void updateData(ConstExposureContrastOpDataRcPtr & ec) = 0;
 
     DynamicPropertyDoubleImplRcPtr m_exposure;
@@ -59,6 +62,16 @@ ECRendererBase::ECRendererBase(ConstExposureContrastOpDataRcPtr & ec)
     {
         m_gamma = m_gamma->createEditableCopy();
     }
+}
+
+ECRendererBase::ECRendererBase(const ECRendererBase & rhs)
+    : OpCPU()
+    , m_exposure(rhs.m_exposure->createEditableCopy())
+    , m_contrast(rhs.m_contrast->createEditableCopy())
+    , m_gamma(rhs.m_gamma->createEditableCopy())
+    , m_pivot(rhs.m_pivot)
+    , m_logExposureStep(rhs.m_logExposureStep)
+{
 }
 
 ECRendererBase::~ECRendererBase()
@@ -134,8 +147,11 @@ class ECLinearRenderer : public ECRendererBase
 {
 public:
     explicit ECLinearRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECLinearRenderer(const ECLinearRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -145,6 +161,16 @@ ECLinearRenderer::ECLinearRenderer(ConstExposureContrastOpDataRcPtr & ec)
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECLinearRenderer::ECLinearRenderer(const ECLinearRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECLinearRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECLinearRenderer>(*this);
 }
 
 void ECLinearRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)
@@ -238,8 +264,11 @@ class ECLinearRevRenderer : public ECRendererBase
 {
 public:
     explicit ECLinearRevRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECLinearRevRenderer(const ECLinearRevRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -249,6 +278,16 @@ ECLinearRevRenderer::ECLinearRevRenderer(ConstExposureContrastOpDataRcPtr & ec)
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECLinearRevRenderer::ECLinearRevRenderer(const ECLinearRevRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECLinearRevRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECLinearRevRenderer>(*this);
 }
 
 void ECLinearRevRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)
@@ -344,8 +383,11 @@ class ECVideoRenderer : public ECRendererBase
 {
 public:
     explicit ECVideoRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECVideoRenderer(const ECVideoRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -355,6 +397,16 @@ ECVideoRenderer::ECVideoRenderer(ConstExposureContrastOpDataRcPtr & ec)
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECVideoRenderer::ECVideoRenderer(const ECVideoRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECVideoRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECVideoRenderer>(*this);
 }
 
 void ECVideoRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)
@@ -446,8 +498,11 @@ class ECVideoRevRenderer : public ECRendererBase
 {
 public:
     explicit ECVideoRevRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECVideoRevRenderer(const ECVideoRevRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -457,6 +512,16 @@ ECVideoRevRenderer::ECVideoRevRenderer(ConstExposureContrastOpDataRcPtr & ec)
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECVideoRevRenderer::ECVideoRevRenderer(const ECVideoRevRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECVideoRevRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECVideoRevRenderer>(*this);
 }
 
 void ECVideoRevRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)
@@ -551,8 +616,11 @@ class ECLogarithmicRenderer : public ECRendererBase
 {
 public:
     explicit ECLogarithmicRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECLogarithmicRenderer(const ECLogarithmicRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -562,6 +630,16 @@ ECLogarithmicRenderer::ECLogarithmicRenderer(ConstExposureContrastOpDataRcPtr & 
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECLogarithmicRenderer::ECLogarithmicRenderer(const ECLogarithmicRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECLogarithmicRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECLogarithmicRenderer>(*this);
 }
 
 void ECLogarithmicRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)
@@ -635,8 +713,11 @@ class ECLogarithmicRevRenderer : public ECRendererBase
 {
 public:
     explicit ECLogarithmicRevRenderer(ConstExposureContrastOpDataRcPtr & ec);
+    explicit ECLogarithmicRevRenderer(const ECLogarithmicRevRenderer & rhs);
 
     void apply(const void * inImg, void * outImg, long numPixels) const override;
+
+    ConstOpCPURcPtr createEditableCopy() const override;
 
 protected:
     void updateData(ConstExposureContrastOpDataRcPtr & ec) override;
@@ -646,6 +727,16 @@ ECLogarithmicRevRenderer::ECLogarithmicRevRenderer(ConstExposureContrastOpDataRc
     : ECRendererBase(ec)
 {
     updateData(ec);
+}
+
+ECLogarithmicRevRenderer::ECLogarithmicRevRenderer(const ECLogarithmicRevRenderer & rhs)
+    : ECRendererBase(rhs)
+{
+}
+
+ConstOpCPURcPtr ECLogarithmicRevRenderer::createEditableCopy() const
+{
+    return std::make_shared<ECLogarithmicRevRenderer>(*this);
 }
 
 void ECLogarithmicRevRenderer::updateData(ConstExposureContrastOpDataRcPtr & ec)

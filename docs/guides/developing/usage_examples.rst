@@ -350,6 +350,62 @@ Python
     print(rgb)
 
 
+.. _usage_editable_cpu_processor:
+
+Using several independent dynamic properties with the CPU
+*********************************************************
+
+A :cpp:class:`CPUProcessor` may expose dynamic properties (e.g. the exposure of an
+:cpp:class:`ExposureContrastTransform`) so that a value may be adjusted without
+rebuilding the processing. When the same processing needs to be used several times
+with different dynamic property values (for example the same view transform used
+both for an interactive preview and for the final output), use
+:cpp:func:`CPUProcessor::createEditableCopy` to get an independent instance that
+reuses the already prepared color processing.
+
+Each copy starts with the current values of the dynamic properties of the instance
+it was created from, and may then be adjusted without affecting the other instances.
+All the other processing parameters are shared, so the color operations and their
+order are unchanged, and the copies remain valid after the original instance is
+released.
+
+C++
++++
+
+.. code-block:: cpp
+
+   OCIO::ConstCPUProcessorRcPtr cpu = processor->getDefaultCPUProcessor();
+
+   // The original instance is used for the interactive preview.
+   OCIO::DynamicPropertyRcPtr previewProp
+       = cpu->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE);
+   OCIO::DynamicPropertyValue::AsDouble(previewProp)->setValue(1.0);
+
+   // Create an independent instance for the final output. It starts with the value
+   // of the preview instance (i.e. 1.0) but may then be adjusted independently.
+   OCIO::CPUProcessorRcPtr outputCpu = cpu->createEditableCopy();
+   OCIO::DynamicPropertyRcPtr outputProp
+       = outputCpu->getDynamicProperty(OCIO::DYNAMIC_PROPERTY_EXPOSURE);
+   OCIO::DynamicPropertyValue::AsDouble(outputProp)->setValue(0.0);
+
+Python
+++++++
+
+.. code-block:: python
+
+    cpu = processor.getDefaultCPUProcessor()
+
+    # The original instance is used for the interactive preview.
+    preview_prop = cpu.getDynamicProperty(OCIO.DYNAMIC_PROPERTY_EXPOSURE)
+    preview_prop.setDouble(1.0)
+
+    # Create an independent instance for the final output. It starts with the value
+    # of the preview instance (i.e. 1.0) but may then be adjusted independently.
+    output_cpu = cpu.createEditableCopy()
+    output_prop = output_cpu.getDynamicProperty(OCIO.DYNAMIC_PROPERTY_EXPOSURE)
+    output_prop.setDouble(0.0)
+
+
 Displaying an image, using the GPU
 **********************************
 
