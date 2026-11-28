@@ -225,6 +225,7 @@ set(TESTS
     Config_tests.cpp
     ConfigUtils_tests.cpp
     Context_tests.cpp
+    ContextProcessorReuse_tests.cpp
     ContextVariableUtils_tests.cpp
     CPUProcessor_tests.cpp
     Display_tests.cpp
